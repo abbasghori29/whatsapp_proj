@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhatsApp Attachment Example</title>
+</head>
+<body>
+    <h1>WhatsApp Attachment Upload</h1>
+    
+    <form id="attachmentForm">
+        <div>
+            <label for="file">Select File:</label>
+            <input type="file" id="file" name="file" accept="image/*,application/pdf,video/*,audio/*" required>
+        </div>
+        
+        <div>
+            <label for="conversation_id">Conversation ID:</label>
+            <input type="number" id="conversation_id" name="conversation_id" value="123" required>
+        </div>
+        
+        <div>
+            <label for="tenant_id">Tenant ID:</label>
+            <input type="number" id="tenant_id" name="tenant_id" value="2" required>
+        </div>
+        
+        <div>
+            <label for="department_id">Department ID:</label>
+            <input type="number" id="department_id" name="department_id" value="1" required>
+        </div>
+        
+        <div>
+            <label for="caption">Caption (optional):</label>
+            <input type="text" id="caption" name="caption" placeholder="Add a caption...">
+        </div>
+        
+        <div>
+            <label for="sender_user_id">Sender User ID:</label>
+            <input type="number" id="sender_user_id" name="sender_user_id" value="5">
+        </div>
+        
+        <div>
+            <label for="sender_type">Sender Type:</label>
+            <select id="sender_type" name="sender_type">
+                <option value="agent">Agent</option>
+                <option value="admin">Admin</option>
+                <option value="system">System</option>
+            </select>
+        </div>
+        
+        <button type="submit">Send Attachment</button>
+    </form>
+    
+    <div id="result"></div>
+    
+    <script>
+        document.getElementById('attachmentForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            
+            // Add file
+            const fileInput = document.getElementById('file');
+            const selectedFile = fileInput.files[0];
+            
+            if (!selectedFile) {
+                alert('Please select a file');
+                return;
+            }
+            
+            console.log('Selected file:', selectedFile.name, selectedFile.type, selectedFile.size);
+            formData.append('file', selectedFile);
+            
+            // Add other form fields
+            formData.append('conversation_id', document.getElementById('conversation_id').value);
+            formData.append('tenant_id', document.getElementById('tenant_id').value);
+            formData.append('department_id', document.getElementById('department_id').value);
+            formData.append('caption', document.getElementById('caption').value);
+            formData.append('sender_user_id', document.getElementById('sender_user_id').value);
+            formData.append('sender_type', document.getElementById('sender_type').value);
+            
+            try {
+                const response = await fetch('/api/chat/send-attachment', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                document.getElementById('result').innerHTML = `
+                    <h3>Result:</h3>
+                    <pre>${JSON.stringify(result, null, 2)}</pre>
+                `;
+                
+                if (result.success) {
+                    alert('Attachment sent successfully!');
+                } else {
+                    alert('Failed to send attachment: ' + result.detail);
+                }
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('result').innerHTML = `
+                    <h3>Error:</h3>
+                    <pre>${error.message}</pre>
+                `;
+            }
+        });
+    </script>
+</body>
+</html> 

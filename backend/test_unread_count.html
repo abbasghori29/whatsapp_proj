@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-time Unread Count Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .connected { background-color: #d4edda; color: #155724; }
+        .disconnected { background-color: #f8d7da; color: #721c24; }
+        .unread-count {
+            font-size: 24px;
+            font-weight: bold;
+            color: #dc3545;
+            text-align: center;
+            padding: 20px;
+            background-color: #fff3cd;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { 
+            background-color: #6c757d; 
+            cursor: not-allowed; 
+        }
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 10px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .input-group {
+            margin: 10px 0;
+        }
+        input {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+        .conversation-info {
+            background-color: #e7f3ff;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔔 Real-time Unread Count Test</h1>
+    
+    <div class="container">
+        <h3>Configuration</h3>
+        <div class="input-group">
+            <label>Tenant ID: </label>
+            <input type="number" id="tenantId" value="27" />
+            <label>Department ID: </label>
+            <input type="number" id="departmentId" value="3" />
+            <label>Conversation ID: </label>
+            <input type="number" id="conversationId" value="14" />
+            <label>Agent ID: </label>
+            <input type="number" id="agentId" value="47" />
+        </div>
+        
+        <div class="input-group">
+            <label>API Base URL: </label>
+            <input type="text" id="apiUrl" value="http://localhost:8000" style="width: 300px;" />
+        </div>
+    </div>
+
+    <div class="container">
+        <h3>WebSocket Status</h3>
+        <div id="wsStatus" class="status disconnected">❌ Disconnected</div>
+        <button onclick="connectWebSocket()">Connect to Inbox WebSocket</button>
+        <button onclick="disconnectWebSocket()">Disconnect</button>
+    </div>
+
+    <div class="container">
+        <h3>Current Unread Count</h3>
+        <div id="unreadCount" class="unread-count">❓ Unknown</div>
+        <button onclick="getConversation()">Refresh Conversation Data</button>
+        <button onclick="getInbox()">Refresh Inbox Data</button>
+    </div>
+
+    <div class="container">
+        <h3>Actions</h3>
+        <button onclick="joinConversation()">🚪 Join Conversation</button>
+        <button onclick="leaveConversation()">🚶 Leave Conversation</button>
+        <button onclick="sendMessage()">📤 Send Test Message</button>
+    </div>
+
+    <div class="container">
+        <h3>Conversation Info</h3>
+        <div id="conversationInfo" class="conversation-info">
+            Click "Refresh Conversation Data" to load...
+        </div>
+    </div>
+
+    <div class="container">
+        <h3>WebSocket Messages & API Responses</h3>
+        <div id="log" class="log"></div>
+        <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <script>
+        let ws = null;
+        let apiBaseUrl = 'http://localhost:8000';
+
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.innerHTML += `[${timestamp}] ${message}\n`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        function updateUnreadCount(count) {
+            const unreadDiv = document.getElementById('unreadCount');
+            unreadDiv.textContent = `${count} unread messages`;
+            if (count > 0) {
+                unreadDiv.style.backgroundColor = '#f8d7da';
+                unreadDiv.style.color = '#721c24';
+            } else {
+                unreadDiv.style.backgroundColor = '#d4edda';
+                unreadDiv.style.color = '#155724';
+            }
+        }
+
+        function connectWebSocket() {
+            const tenantId = document.getElementById('tenantId').value;
+            const departmentId = document.getElementById('departmentId').value;
+            apiBaseUrl = document.getElementById('apiUrl').value;
+            
+            if (ws) {
+                ws.close();
+            }
+
+            const wsUrl = apiBaseUrl.replace('http', 'ws') + `/api/inbox/ws?tenant_id=${tenantId}&department_id=${departmentId}`;
+            log(`🔌 Connecting to: ${wsUrl}`);
+            
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = function(event) {
+                document.getElementById('wsStatus').textContent = '✅ Connected to Inbox WebSocket';
+                document.getElementById('wsStatus').className = 'status connected';
+                log('✅ WebSocket connected');
+            };
+            
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                log(`📨 WebSocket message: ${JSON.stringify(data, null, 2)}`);
+                
+                if (data.type === 'unread_count_updated') {
+                    updateUnreadCount(data.unread_count);
+                    log(`🔔 Unread count updated to: ${data.unread_count}`);
+                } else if (data.type === 'inbox_updated') {
+                    if (data.unread_count !== undefined) {
+                        updateUnreadCount(data.unread_count);
+                        log(`📬 Inbox updated - unread count: ${data.unread_count}`);
+                    }
+                }
+            };
+            
+            ws.onclose = function(event) {
+                document.getElementById('wsStatus').textContent = '❌ Disconnected';
+                document.getElementById('wsStatus').className = 'status disconnected';
+                log('❌ WebSocket disconnected');
+            };
+            
+            ws.onerror = function(error) {
+                log(`💥 WebSocket error: ${error}`);
+            };
+        }
+
+        function disconnectWebSocket() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+
+        async function apiCall(endpoint, method = 'GET', body = null) {
+            try {
+                apiBaseUrl = document.getElementById('apiUrl').value;
+                const options = {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                };
+                
+                if (body) {
+                    options.body = JSON.stringify(body);
+                }
+                
+                const response = await fetch(apiBaseUrl + endpoint, options);
+                const data = await response.json();
+                
+                log(`🌐 API ${method} ${endpoint} - Status: ${response.status}`);
+                log(`📋 Response: ${JSON.stringify(data, null, 2)}`);
+                
+                return { status: response.status, data: data };
+            } catch (error) {
+                log(`💥 API Error: ${error.message}`);
+                return { status: 0, data: { error: error.message } };
+            }
+        }
+
+        async function getConversation() {
+            const conversationId = document.getElementById('conversationId').value;
+            const result = await apiCall(`/api/conversations/${conversationId}`);
+            
+            if (result.status === 200) {
+                const conversation = result.data.conversation;
+                updateUnreadCount(conversation.unread_count || 0);
+                
+                document.getElementById('conversationInfo').innerHTML = `
+                    <strong>Conversation ${conversation.id}</strong><br/>
+                    Unread Count: <strong>${conversation.unread_count || 0}</strong><br/>
+                    Assigned Agent: ${conversation.assigned_agent_id || 'None'}<br/>
+                    Assignment Status: ${conversation.assignment_status}<br/>
+                    Assigned At: ${conversation.assigned_at || 'Never'}<br/>
+                    Updated At: ${conversation.updated_at}<br/>
+                    Total Messages: ${result.data.total_messages}
+                `;
+            }
+        }
+
+        async function getInbox() {
+            const tenantId = document.getElementById('tenantId').value;
+            const departmentId = document.getElementById('departmentId').value;
+            const result = await apiCall(`/api/inbox?tenant_id=${tenantId}&department_id=${departmentId}&limit=50&offset=0`);
+            
+            if (result.status === 200) {
+                const conversationId = document.getElementById('conversationId').value;
+                const conversation = result.data.conversations.find(c => c.conversation_id == conversationId);
+                
+                if (conversation) {
+                    updateUnreadCount(conversation.unread_count || 0);
+                    log(`📬 Found conversation in inbox - unread count: ${conversation.unread_count || 0}`);
+                } else {
+                    log(`❓ Conversation ${conversationId} not found in inbox`);
+                }
+            }
+        }
+
+        async function joinConversation() {
+            const conversationId = document.getElementById('conversationId').value;
+            const agentId = document.getElementById('agentId').value;
+            
+            const result = await apiCall(`/api/conversations/${conversationId}/join`, 'POST', {
+                agent_id: parseInt(agentId)
+            });
+            
+            if (result.status === 200) {
+                log(`✅ Successfully joined conversation ${conversationId}`);
+                // Refresh data after join
+                setTimeout(() => getConversation(), 500);
+            }
+        }
+
+        async function leaveConversation() {
+            const conversationId = document.getElementById('conversationId').value;
+            const agentId = document.getElementById('agentId').value;
+            
+            const result = await apiCall(`/api/conversations/${conversationId}/leave`, 'POST', {
+                agent_id: parseInt(agentId)
+            });
+            
+            if (result.status === 200) {
+                log(`✅ Successfully left conversation ${conversationId}`);
+                // Refresh data after leave
+                setTimeout(() => getConversation(), 500);
+            }
+        }
+
+        async function sendMessage() {
+            const conversationId = document.getElementById('conversationId').value;
+            const tenantId = document.getElementById('tenantId').value;
+            const departmentId = document.getElementById('departmentId').value;
+            const agentId = document.getElementById('agentId').value;
+            
+            const testMessage = `Test message from agent ${agentId} at ${new Date().toLocaleTimeString()}`;
+            
+            const result = await apiCall('/api/chat/send-message', 'POST', {
+                conversation_id: parseInt(conversationId),
+                tenant_id: parseInt(tenantId),
+                department_id: parseInt(departmentId),
+                text: testMessage,
+                sender_user_id: parseInt(agentId),
+                sender_type: "agent"
+            });
+            
+            if (result.status === 200) {
+                log(`✅ Successfully sent message: "${testMessage}"`);
+                // Refresh data after sending
+                setTimeout(() => getConversation(), 500);
+            }
+        }
+
+        // Auto-connect on page load
+        window.onload = function() {
+            log('🚀 Page loaded - Ready to test unread count functionality');
+            log('💡 Tip: Connect WebSocket first, then try Join/Leave/Send Message actions');
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+backend/.env
+backend/venv
+backend/logs
+backend/migrations
+backend/migrations/env.py
+backend/migrations/env.pyc
+backend/migrations/env.pyo
+backend/migrations/env.pyd
+backend/migrations/env.pyw
+backend/migrations/env.pyz
+*.pyc
+__pycache__/
+*.pyo
+*.pyd
+.Python
+.env
+*.egg-info/
